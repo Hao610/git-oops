@@ -1,5 +1,5 @@
 """
-Tests for git-oops v1.3.0 — New modules: polyglot, invariant, quality_audit,
+Tests for git-oops v1.3.1 — New modules: polyglot, invariant, quality_audit,
 policy, doctor, incremental_test, uninstall, report_export.
 """
 
@@ -315,7 +315,7 @@ from git_oops.report_export import export_as_markdown, export_as_json
 
 
 MOCK_REPORT = {
-    "version": "1.3.0",
+    "version": "1.3.1",
     "passed": True,
     "elapsed_s": 1.23,
     "summary": {"total_violations": 0, "critical": 0, "high": 0, "medium": 0, "low": 0},
@@ -357,7 +357,7 @@ def test_report_export_json():
     result = export_as_json(MOCK_REPORT)
     parsed = json.loads(result)
     assert parsed["passed"] is True
-    assert parsed["version"] == "1.3.0"
+    assert parsed["version"] == "1.3.1"
 
 
 # ---------------------------------------------------------------------------

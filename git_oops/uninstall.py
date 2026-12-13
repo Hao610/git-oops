@@ -1,5 +1,5 @@
 """
-Git-Oops v1.3.0 — Pillar 8: Symmetric Clean Uninstall (git-oops --uninstall-hooks)
+Git-Oops v1.3.1 — Pillar 8: Symmetric Clean Uninstall (git-oops --uninstall-hooks)
 Restores the user's previous core.hooksPath (or unsets it cleanly)
 and removes generated hook shims from ~/.git_oops/hooks.
 """

@@ -1,5 +1,5 @@
 """
-Git-Oops v1.3.0 — Pillar 4: Smart Incremental Test Gate
+Git-Oops v1.3.1 — Pillar 4: Smart Incremental Test Gate
 Maps staged source files to matching test suites and runs them pre-commit.
 Blocks commits if targeted tests fail within the timeout.
 """

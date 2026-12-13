@@ -1,5 +1,5 @@
 """
-Git-Oops v1.3.0 — Pillar 9: PR & Compliance Report Export (git-oops --export-report)
+Git-Oops v1.3.1 — Pillar 9: PR & Compliance Report Export (git-oops --export-report)
 Generates ready-to-paste Markdown (for GitHub PR descriptions) or JSON reports
 from the unified quality audit output.
 """
@@ -24,7 +24,7 @@ def export_as_markdown(report: Dict[str, Any], repo_name: str = "git-oops") -> s
     summary = report.get("summary", {})
     dimensions = report.get("dimensions", {})
     violations = report.get("violations", [])
-    version = report.get("version", "1.3.0")
+    version = report.get("version", "1.3.1")
 
     icon = "✅" if passed else "❌"
     overall = "PASSED" if passed else "FAILED"

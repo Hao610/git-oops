@@ -6,7 +6,7 @@ except ImportError:
 
 setup(
     name="git-oops",
-    version="1.3.0",
+    version="1.3.1",
     description="The Dual-Mode Terminal Crash Fixer & Autonomous AI Agent Safety Harness (Final Edition).",
     author="Hao610",
     packages=find_packages(),

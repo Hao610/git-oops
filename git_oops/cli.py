@@ -1,5 +1,5 @@
 """
-Git-Oops CLI Entrypoint — v1.3.0 (The Final Edition)
+Git-Oops CLI Entrypoint — v1.3.1 (The Final Edition)
 Interactive terminal UX with rich color support and safety controls.
 Usage:
   git-oops --file src/app.py --error "TypeError: ..."
@@ -167,7 +167,7 @@ def _handle_governance_flags(args) -> bool:
 
 
 def _handle_v13_commands(args) -> bool:
-    """Handles v1.3.0 commands: --quality-audit, --doctor, --uninstall-hooks, --init-policy."""
+    """Handles v1.3.1 commands: --quality-audit, --doctor, --uninstall-hooks, --init-policy."""
 
     if args.quality_audit:
         if not args.agent_mode:
@@ -495,7 +495,7 @@ def _apply_and_report_patch(args, filepath: str, diagnosis: dict) -> None:
 
 def _build_arg_parser(saved_cfg: dict) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="git-oops", description="Brutally honest terminal crash fixer with daily spend-protection circuit breaker.")
-    parser.add_argument("-v", "--version", action="version", version="git-oops v1.3.0 (The Final Edition)")
+    parser.add_argument("-v", "--version", action="version", version="git-oops v1.3.1 (The Final Edition)")
     parser.add_argument("-f", "--file", help="Path to the file that crashed", default=None)
     parser.add_argument("-e", "--error", help="Error message or traceback string", default=None)
     parser.add_argument("-b", "--budget", help="Daily API spend ceiling in USD (default: $1.00)", type=float, default=saved_cfg.get("daily_budget", 1.0))
@@ -532,7 +532,7 @@ def _build_arg_parser(saved_cfg: dict) -> argparse.ArgumentParser:
     parser.add_argument("--max-files", help="Max staged files allowed under active L6 scope", type=int, default=None)
     parser.add_argument("--check-velocity", help="Check release velocity circuit breaker", action="store_true")
     parser.add_argument("--verify-gate", help="Run L4 Anti-Slop complexity & nesting gate on a Python file", default=None)
-    # --- v1.3.0 Final Edition ---
+    # --- v1.3.1 Final Edition ---
     parser.add_argument("--quality-audit", help="Unified Code Quality Audit Gate: all 6 dimensions", action="store_true")
     parser.add_argument("--no-tests", help="Skip incremental test execution during --quality-audit", action="store_true")
     parser.add_argument("--export-report", help="Export quality audit as Markdown or JSON report file", action="store_true")

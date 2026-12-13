@@ -221,8 +221,8 @@ Standard linters check formatting and known syntax errors on static code, but th
 4. Don't provide an isolated shadow workspace or multi-agent concurrency mutex locks.
 `git-oops` is an active **runtime safety harness and autonomous supervisor** specifically built for the era of AI coding agents.
 
-### Q13: What new features and flags are available in v1.3.0 (The Final Edition)?
-v1.3.0 introduces the complete Polyglot L4 Anti-Slop suite, L6 Critical Invariant Guard, unified pre-commit quality gate, PR Truth Auditor, and one-command system diagnostics:
+### Q13: What new features and flags are available in v1.3.1 (The Final Edition)?
+v1.3.1 introduces the complete Polyglot L4 Anti-Slop suite, L6 Critical Invariant Guard, unified pre-commit quality gate, PR Truth Auditor, and one-command system diagnostics:
 - **`git-oops --quality-audit`**: Runs the 6-dimension Unified Code Quality Gate (Polyglot complexity, dead imports, zombie files, bare exceptions, AST security, test integrity).
 - **`git-oops --doctor`**: Single-command diagnostics checking Python, Git, global hook bindings, state directory permissions, and local LLM connectivity.
 - **`git-oops --export-report`**: Generates ready-to-paste PR Markdown scorecards or JSON compliance reports.

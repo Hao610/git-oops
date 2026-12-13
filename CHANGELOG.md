@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [1.3.0] - 2026-12-13 — *The Final Edition*
+## [1.3.1] - 2026-12-13 — *The Final Edition*
 
 ### Added
 - **Polyglot L4 Anti-Slop Engine (`polyglot.py`)**:
@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Automated weekly cron job running full regression tests and Google OSV dependency vulnerability checks.
 
 ### Changed
-- Bumped project version to `1.3.0` across `pyproject.toml`, `git_oops/__init__.py`, and `src/__init__.py`.
+- Bumped project version to `1.3.1` across `pyproject.toml`, `git_oops/__init__.py`, and `src/__init__.py`.
 - Updated `CONTRIBUTING.md` and `SECURITY.md` to document the mandatory Issue-first policy for CI/CD and core security changes.
 - Refactored internal helper routines to guarantee McCabe cyclomatic complexity $\le 12$ and nesting depth $\le 4$ across all 24 Python modules.
 

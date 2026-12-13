@@ -1,6 +1,6 @@
 <div align="center">
 
-# ⚡ git-oops v1.3.0 (The Final Edition)
+# ⚡ git-oops v1.3.1 (The Final Edition)
 
 ### *The Zero-Step Autonomous AI Agent Safety Harness & Terminal Crash Interceptor.*
 **Human Mode: Roasted by a Staff Engineer │ Agent Mode: The Headless Shield for Coding Agents**
@@ -8,9 +8,9 @@
 ![git-oops Hero Banner](https://raw.githubusercontent.com/Hao610/git-oops/main/assets/readme-hero.jpg)
 
 [![CI Suite](https://github.com/Hao610/git-oops/actions/workflows/ci.yml/badge.svg)](https://github.com/Hao610/git-oops/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/Release-v1.3.0%20The%20Final%20Edition-blue.svg)](https://github.com/Hao610/git-oops/releases)
+[![Version](https://img.shields.io/badge/Release-v1.3.1%20The%20Final%20Edition-blue.svg)](https://github.com/Hao610/git-oops/releases)
 [![Auto-Updater](https://img.shields.io/badge/Auto--Updater-Autonomous%20Zero--Touch-blue)](https://github.com/Hao610/git-oops)
-[![PyPI](https://img.shields.io/badge/pypi-v1.3.0-blue.svg)](https://pypi.org/project/git-oops/)
+[![PyPI](https://img.shields.io/badge/pypi-v1.3.1-blue.svg)](https://pypi.org/project/git-oops/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/Hao610/git-oops/blob/main/LICENSE)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%20%7C%203.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue?logo=python)](https://www.python.org/)
 [![Zero-Step-Hooks](https://img.shields.io/badge/Git%20Hooks-Zero--Step%20Global-success)](https://github.com/Hao610/git-oops)
@@ -166,7 +166,7 @@ git-oops --review-pr
 # Resurrect lost work after an agent wipeout
 git-oops --salvage
 
-# Emergency Hardware Freeze & L6 Scope Limiter (v1.3.0)
+# Emergency Hardware Freeze & L6 Scope Limiter (v1.3.1)
 git-oops --freeze
 git-oops --unfreeze
 git-oops --scope "auth,models" --max-files 4

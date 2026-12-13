@@ -120,7 +120,7 @@ def _dispatch_mcp_rpc(method: str, params: dict, req_id: Any) -> dict:
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "git-oops", "version": "1.3.0"}
+                "serverInfo": {"name": "git-oops", "version": "1.3.1"}
             }
         }
     if method == "tools/list":

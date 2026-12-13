@@ -1,5 +1,5 @@
 """
-Git-Oops v1.3.0 — Pillar 3: Interactive Approval Queue for Web HUD
+Git-Oops v1.3.1 — Pillar 3: Interactive Approval Queue for Web HUD
 Manages PENDING_APPROVAL requests when an AI agent triggers a gated action
 without a physical TTY, allowing one-click Approve / Reject / Freeze via HUD.
 """

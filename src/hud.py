@@ -711,7 +711,7 @@ class OopsHUDHandler(BaseHTTPRequestHandler):
             try:
                 from git_oops import __version__
             except Exception:
-                __version__ = "1.3.0"
+                __version__ = "1.3.1"
             self.wfile.write(ENTERPRISE_HTML_TEMPLATE.replace("{{VERSION}}", __version__).encode("utf-8"))
         elif self.path == "/api/telemetry":
             cfg = get_default_config()

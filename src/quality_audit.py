@@ -1,5 +1,5 @@
 """
-Git-Oops v1.3.0 — Pillar 6: Unified Code Quality Audit Gate
+Git-Oops v1.3.1 — Pillar 6: Unified Code Quality Audit Gate
 Single-command pre-commit Code Quality Gatekeeper: git-oops --quality-audit
 Runs all 6 quality dimensions and outputs a structured pass/fail scorecard.
 """
@@ -408,7 +408,7 @@ def run_quality_audit(
     elapsed = time.monotonic() - start_ts
 
     report = {
-        "version": "1.3.0",
+        "version": "1.3.1",
         "passed": overall_passed,
         "elapsed_s": round(elapsed, 2),
         "summary": {

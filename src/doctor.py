@@ -1,5 +1,5 @@
 """
-Git-Oops v1.3.0 — Pillar 11: One-Command Diagnostics (git-oops --doctor)
+Git-Oops v1.3.1 — Pillar 11: One-Command Diagnostics (git-oops --doctor)
 Single-command health check for Python/Git versions, hooks binding,
 permissions, local LLM connectivity, and rule integrity.
 """
