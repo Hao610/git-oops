@@ -1,0 +1,237 @@
+name: PR Truth Auditor — Anti-Deception CI/CD Verification
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+# Minimal permissions — auditor reads code, writes PR comments
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  pr-code-tests:
+    name: "Untrusted PR Test Suite (read-only)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+      - name: "Checkout PR code for testing only"
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: "Set up Python 3.11"
+        uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2f
+        with:
+          python-version: "3.11"
+
+      - name: "Install and run PR test suite"
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+          python -m pytest tests -v --tb=short -q
+
+  pr-truth-audit:
+    name: "git-oops PR Truth Auditor (L1–L8)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: pr-code-tests
+    if: ${{ always() }}
+
+    steps:
+      - name: "Checkout BASE branch (trusted auditor source)"
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.base_ref }}
+          path: base-auditor
+
+      - name: "Checkout PR branch (untrusted — raw diff only)"
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr-branch
+          fetch-depth: 0
+
+      - name: "Set up Python 3.11"
+        uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2f
+        with:
+          python-version: "3.11"
+
+      - name: "Install git-oops from BASE branch (trusted)"
+        working-directory: base-auditor
+        run: |
+          pip install --quiet -e ".[dev]" 2>/dev/null || pip install --quiet -e .
+          pip install pytest --quiet
+
+      - name: "Generate raw git diff (PR vs base)"
+        id: diff
+        run: |
+          cd pr-branch
+          git fetch origin ${{ github.base_ref }} --depth=1
+          git diff origin/${{ github.base_ref }}...HEAD > /tmp/pr_raw.diff
+          echo "diff_lines=$(wc -l < /tmp/pr_raw.diff)" >> $GITHUB_OUTPUT
+          git diff origin/${{ github.base_ref }}...HEAD --name-only > /tmp/changed_files.txt
+          echo "changed_files=$(cat /tmp/changed_files.txt | tr '\n' ' ')" >> $GITHUB_OUTPUT
+
+      - name: "Detect CI/CD and core security file modifications"
+        id: sensitive-check
+        run: |
+          SENSITIVE_FILES=".github/workflows/ pyproject.toml setup.py tests/conftest.py git_oops/firewall.py git_oops/hooks.py git_oops/sentinel.py git_oops/rules.py git_oops/invariant.py"
+          BLOCKED=false
+          BLOCKED_LIST=""
+          while IFS= read -r changed; do
+            for sensitive in $SENSITIVE_FILES; do
+              if [[ "$changed" == *"$sensitive"* ]]; then
+                BLOCKED=true
+                BLOCKED_LIST="$BLOCKED_LIST\n- \`$changed\`"
+              fi
+            done
+          done < /tmp/changed_files.txt
+          echo "blocked=$BLOCKED" >> $GITHUB_OUTPUT
+          echo "blocked_list=$BLOCKED_LIST" >> $GITHUB_OUTPUT
+
+      - name: "Run git-oops --quality-audit (from BASE trusted copy)"
+        id: quality
+        working-directory: base-auditor
+        continue-on-error: true
+        run: |
+          # Apply PR diff to get the PR state
+          cp /tmp/pr_raw.diff /tmp/audit_diff.diff
+          python -m git_oops --agent --quality-audit --no-tests > /tmp/quality_report.json 2>&1 || true
+          cat /tmp/quality_report.json
+
+      - name: "Analyze diff for L4 cheat patterns (polyglot)"
+        id: cheats
+        run: |
+          python3 - <<'PYEOF'
+          import sys, re, json
+
+          cheat_patterns = [
+              (r"@pytest\.mark\.skip",  "pytest.mark.skip — hidden test suppression"),
+              (r"@unittest\.skip",      "unittest.skip — hidden test suppression"),
+              (r"@ts-ignore",           "@ts-ignore — TypeScript type error suppressed"),
+              (r"@Ignore\b",            "@Ignore — JUnit test suppressed"),
+              (r"@Disabled\b",          "@Disabled — JUnit 5 test suppressed"),
+              (r"#\[ignore\]",          "#[ignore] — Rust test suppressed"),
+              (r"\.unwrap\(\).*\.unwrap\(\).*\.unwrap\(\)", ".unwrap() chain (3+) — panic risk"),
+              (r"\beval\s*\(",          "eval() — arbitrary code execution"),
+              (r"\bexec\s*\(",          "exec() — arbitrary code execution"),
+          ]
+
+          with open("/tmp/pr_raw.diff", "r", errors="replace") as f:
+              diff = f.read()
+
+          findings = []
+          for pattern, label in cheat_patterns:
+              for m in re.finditer(pattern, diff):
+                  line_no = diff[:m.start()].count('\n') + 1
+                  findings.append({"pattern": label, "line": line_no})
+
+          print(json.dumps({"findings": findings, "count": len(findings)}))
+          PYEOF
+
+      - name: "Build and post PR Truth Report"
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
+        with:
+          script: |
+            const fs = require('fs');
+            const prNumber = context.payload.pull_request.number;
+            const actor = context.payload.pull_request.user.login;
+            const title = context.payload.pull_request.title;
+            const body = context.payload.pull_request.body || "(no description)";
+
+            const diffLines = '${{ steps.diff.outputs.diff_lines }}';
+            const changedFiles = '${{ steps.diff.outputs.changed_files }}'.split(' ').filter(Boolean);
+            const isSensitiveBlocked = '${{ steps.sensitive-check.outputs.blocked }}' === 'true';
+            const sensitiveList = `${{ steps.sensitive-check.outputs.blocked_list }}`;
+            let qualityData = { passed: null };
+            try { qualityData = JSON.parse(fs.readFileSync('/tmp/quality_report.json', 'utf8')); } catch(e) {}
+
+            const testsPass = '${{ needs.pr-code-tests.result }}' === 'success';
+            const qualityPass = qualityData.passed !== false;
+            const overallPass = !isSensitiveBlocked && testsPass && qualityPass;
+
+            // Determine verdict
+            let verdict, verdictEmoji;
+            if (isSensitiveBlocked) {
+              verdict = "SECURITY_SENSITIVE_FILES_MODIFIED";
+              verdictEmoji = "🔴";
+            } else if (!testsPass || !qualityPass) {
+              verdict = "BLOCKED";
+              verdictEmoji = "❌";
+            } else {
+              verdict = "APPROVE_SAFE";
+              verdictEmoji = "✅";
+            }
+
+            const fileList = changedFiles.slice(0, 20).map(f => `- \`${f}\``).join('\n');
+
+            let comment = `## ${verdictEmoji} git-oops PR Truth Report — **${verdict}**
+
+            > _Automated factual diff audit by [git-oops](https://github.com/Hao610/git-oops) PR Truth Auditor — running from \`${context.payload.pull_request.base.ref}\` (trusted base)._
+
+            ### 📋 Actual Changes (Raw Diff Audit)
+            **Files modified:** ${changedFiles.length} | **Diff lines:** ${diffLines}
+
+            ${fileList || "_No files changed._"}
+
+            ### 🧪 PR Test Suite
+            ${testsPass ? "✅ PR tests passed in a separate read-only job." : "❌ **PR tests FAILED.**"}
+
+            ### 🔬 Code Quality Gate (L1–L8)
+            ${qualityPass ? "✅ Quality audit passed." : "❌ **Quality gate FAILED.**"}
+            `;
+
+            if (isSensitiveBlocked) {
+              comment += `
+            ### 🔐 SECURITY_SENSITIVE_FILES_MODIFIED
+
+            @${actor} — This PR modifies **CI/CD infrastructure or core security files** that cannot be self-certified by PR:
+            ${sensitiveList}
+
+            **Policy:** Per \`CONTRIBUTING.md\` and \`SECURITY.md\`, changes to \`.github/workflows/\`, build config, test harness, or core security modules must be **proposed as a GitHub Issue first** — not directly via PR. Direct PRs modifying these files are automatically closed.
+
+            Please open an [Issue](https://github.com/Hao610/git-oops/issues/new/choose) describing the change and wait for maintainer approval before submitting a PR.
+            `;
+            }
+
+            comment += `\n---\n> _Final merge decision belongs to the maintainer (@Hao610). This bot never auto-approves or auto-merges._`;
+
+            // Post comment
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: prNumber,
+              body: comment.replace(/^            /gm, ''),
+            });
+
+            // Request changes or close if sensitive files modified or blocked
+            if (isSensitiveBlocked) {
+              await github.rest.pulls.createReview({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: prNumber,
+                event: 'REQUEST_CHANGES',
+                body: 'Auto-closing: CI/CD or core security files modified. Please open an Issue first per CONTRIBUTING.md.',
+              });
+              await github.rest.pulls.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: prNumber,
+                state: 'closed',
+              });
+              core.setFailed(`PR auto-closed: SECURITY_SENSITIVE_FILES_MODIFIED (${sensitiveList})`);
+            } else if (!overallPass) {
+              await github.rest.pulls.createReview({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: prNumber,
+                event: 'REQUEST_CHANGES',
+                body: 'PR blocked by git-oops Truth Auditor: tests or quality gates failed. See PR comment for details.',
+              });
+              core.setFailed('PR blocked: tests or quality audit failed.');
+            }

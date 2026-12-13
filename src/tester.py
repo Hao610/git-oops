@@ -6,7 +6,7 @@ immediately upon successful patch application to prevent future regressions.
 
 import os
 import re
-from typing import Tuple, Optional
+from typing import Optional
 
 
 def synthesize_regression_test(

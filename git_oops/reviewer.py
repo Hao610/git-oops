@@ -5,10 +5,7 @@ Verifies L3 security, complexity drift, test coverage parity, and secret leaks.
 """
 
 import os
-import sys
-import json
 import subprocess
-from pathlib import Path
 from typing import Dict, Any, List, Tuple
 
 from git_oops.hooks import scan_diff_for_secrets, scan_file_ast
@@ -27,6 +24,22 @@ def get_default_base_branch() -> str:
     return "HEAD~1"
 
 
+def _audit_staged_file(fpath: str, ast_findings: list, complexity_warnings: list) -> Tuple[bool, bool]:
+    tests_changed = fpath.startswith("tests/") or "test" in fpath.lower()
+    src_changed = fpath.startswith("src/") or fpath.endswith(".py")
+    if fpath.endswith(".py") and os.path.exists(fpath):
+        ast_findings.extend(scan_file_ast(fpath))
+        try:
+            with open(fpath, "r", encoding="utf-8", errors="replace") as f:
+                content = f.read()
+            ok, err = check_code_complexity(content, max_allowed_complexity=12)
+            if not ok:
+                complexity_warnings.append({"file": fpath, "details": err})
+        except Exception:
+            pass
+    return tests_changed, src_changed
+
+
 def review_pull_request(base_branch: str = None) -> Dict[str, Any]:
     """
     Performs comprehensive Pre-PR audit:
@@ -38,56 +51,26 @@ def review_pull_request(base_branch: str = None) -> Dict[str, Any]:
     """
     base = base_branch or get_default_base_branch()
 
-    # Get diff against base
-    diff_proc = subprocess.run(
-        ["git", "diff", f"{base}...HEAD"],
-        capture_output=True, text=True, errors="replace"
-    )
+    diff_proc = subprocess.run(["git", "diff", f"{base}...HEAD"], capture_output=True, text=True, errors="replace")
     diff_text = diff_proc.stdout
-
-    # Get changed files
-    files_proc = subprocess.run(
-        ["git", "diff", "--name-only", f"{base}...HEAD"],
-        capture_output=True, text=True, errors="replace"
-    )
+    files_proc = subprocess.run(["git", "diff", "--name-only", f"{base}...HEAD"], capture_output=True, text=True, errors="replace")
     changed_files = [f.strip() for f in files_proc.stdout.splitlines() if f.strip()]
 
-    # 1. Secret scanning
     secret_findings = scan_diff_for_secrets(diff_text)
-
-    # 2. AST security & complexity on modified Python files
     ast_findings: List[Dict[str, Any]] = []
     complexity_warnings: List[Dict[str, Any]] = []
 
     src_changed = False
     tests_changed = False
-
     for fpath in changed_files:
-        if fpath.startswith("tests/") or "test" in fpath.lower():
-            tests_changed = True
-        elif fpath.startswith("src/") or fpath.endswith(".py"):
-            src_changed = True
+        t_ch, s_ch = _audit_staged_file(fpath, ast_findings, complexity_warnings)
+        tests_changed = tests_changed or t_ch
+        src_changed = src_changed or s_ch
 
-        if fpath.endswith(".py") and os.path.exists(fpath):
-            findings = scan_file_ast(fpath)
-            ast_findings.extend(findings)
-
-            # Check complexity
-            try:
-                with open(fpath, "r", encoding="utf-8", errors="replace") as f:
-                    content = f.read()
-                ok, err = check_code_complexity(content, max_allowed_complexity=12)
-                if not ok:
-                    complexity_warnings.append({"file": fpath, "details": err})
-            except Exception:
-                pass
-
-    # 3. Test parity warning
     test_parity_warning = None
     if src_changed and not tests_changed:
         test_parity_warning = "Application code modified without accompanying test updates in tests/."
 
-    # Determine verdict
     critical_issues = len(secret_findings) + len([f for f in ast_findings if f.get("severity") in ("CRITICAL", "HIGH")])
     if critical_issues > 0:
         verdict = "BLOCKED"

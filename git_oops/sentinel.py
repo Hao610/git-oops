@@ -145,7 +145,12 @@ def _calc_func_metrics(func_node: ast.AST) -> Tuple[int, int, int]:
     def _max_depth(node: ast.AST, depth: int) -> int:
         best = depth
         for child in ast.iter_child_nodes(node):
-            next_depth = depth + 1 if isinstance(child, _NESTING_NODES) else depth
+            if isinstance(node, ast.If) and isinstance(child, ast.If) and child in node.orelse and len(node.orelse) == 1:
+                next_depth = depth
+            elif isinstance(child, _NESTING_NODES):
+                next_depth = depth + 1
+            else:
+                next_depth = depth
             best = max(best, _max_depth(child, next_depth))
         return best
 

@@ -7,7 +7,7 @@ Git-Oops Git Emergency Rescuer & Ghost Worktree Sandbox:
 import os
 import shutil
 import subprocess
-from typing import Tuple, Optional, List, Dict, Any
+from typing import Tuple, List, Dict, Any
 
 
 def salvage_reflog() -> Tuple[bool, str, List[Dict[str, str]]]:

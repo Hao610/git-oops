@@ -6,14 +6,10 @@ except ImportError:
 
 setup(
     name="git-oops",
-    version="1.2.1",
-    description="The Dual-Mode Terminal Crash Fixer & Autonomous AI Agent Safety Harness (Enterprise Edition).",
-    author="Hao",
+    version="1.3.0",
+    description="The Dual-Mode Terminal Crash Fixer & Autonomous AI Agent Safety Harness (Final Edition).",
+    author="Hao610",
     packages=find_packages(),
-    install_requires=[
-        "requests>=2.28.0",
-        "pytest>=7.0.0"
-    ],
     entry_points={
         "console_scripts": [
             "git-oops = git_oops.cli:main",

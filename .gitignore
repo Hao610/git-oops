@@ -9,6 +9,9 @@ __pycache__/
 .pytest_cache/
 .coverage
 htmlcov/
+.pytest-work/
+.pytest-state/
+.git_oops_shadows/
 
 # Git-Oops backups & local artifacts
 *.oops.bak

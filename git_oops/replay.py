@@ -5,12 +5,13 @@ Zero dependencies: Uses native traceback inspections and saved snapshot states.
 """
 
 import os
-import sys
 import json
 import traceback
 from typing import Dict, Any, Optional
 
-CRASH_SNAPSHOT_DIR = os.path.expanduser("~/.git_oops/crashes")
+CRASH_SNAPSHOT_DIR = os.path.join(
+    os.environ.get("GIT_OOPS_HOME", os.path.expanduser("~/.git_oops")), "crashes"
+)
 
 
 def record_crash_scope(filepath: str, error_log: str, local_vars: Optional[Dict[str, Any]] = None):

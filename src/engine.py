@@ -5,11 +5,10 @@ Zero fluff, zero hallucination: outputs roast + exact valid unified diff.
 """
 
 import os
-import re
 import json
 import requests
 from typing import Dict, Any, Optional
-from src.circuit_breaker import (
+from git_oops.circuit_breaker import (
     check_circuit_breaker,
     get_cached_response,
     store_cached_response,

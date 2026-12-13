@@ -7,9 +7,57 @@ Git-Oops Hardware & System Sentinel:
 
 import os
 import sys
-import time
 import subprocess
 from typing import Tuple, Optional, Dict, Any
+
+
+def _get_windows_battery() -> Dict[str, Any]:
+    try:
+        cmd = "Get-CimInstance -ClassName Win32_Battery | Select-Object -Property EstimatedChargeRemaining, BatteryStatus | ConvertTo-Json"
+        out = subprocess.check_output(["powershell", "-NoProfile", "-Command", cmd], text=True, timeout=2)
+        import json
+        data = json.loads(out)
+        if isinstance(data, list) and data:
+            data = data[0]
+        if isinstance(data, dict):
+            percent = data.get("EstimatedChargeRemaining", 100)
+            battery_status = data.get("BatteryStatus", 2)
+            return {"battery_percent": int(percent), "on_battery": battery_status in [1, 4, 5]}
+    except Exception:
+        pass
+    return {"on_battery": False, "battery_percent": 100}
+
+
+def _read_bat_info(bat_dir: str) -> Tuple[int, bool]:
+    cap_file = os.path.join(bat_dir, "capacity")
+    status_file = os.path.join(bat_dir, "status")
+    percent = 100
+    on_battery = False
+    if os.path.exists(cap_file):
+        try:
+            percent = int(Path(cap_file).read_text(encoding="utf-8").strip())
+        except Exception:
+            pass
+    if os.path.exists(status_file):
+        try:
+            on_battery = Path(status_file).read_text(encoding="utf-8").strip().lower() == "discharging"
+        except Exception:
+            pass
+    return percent, on_battery
+
+
+def _get_linux_battery() -> Dict[str, Any]:
+    bat_path = "/sys/class/power_supply"
+    if not os.path.exists(bat_path):
+        return {"on_battery": False, "battery_percent": 100}
+    try:
+        for b in os.listdir(bat_path):
+            if b.startswith("BAT"):
+                percent, on_bat = _read_bat_info(os.path.join(bat_path, b))
+                return {"battery_percent": percent, "on_battery": on_bat}
+    except Exception:
+        pass
+    return {"on_battery": False, "battery_percent": 100}
 
 
 def get_system_power_status() -> Dict[str, Any]:
@@ -17,45 +65,27 @@ def get_system_power_status() -> Dict[str, Any]:
     Returns battery percentage and AC power status across Windows, Linux, and macOS.
     Zero external dependencies.
     """
-    status = {"on_battery": False, "battery_percent": 100}
-
     if sys.platform == "win32":
-        try:
-            # Query Windows WMI via native PowerShell in <50ms
-            cmd = "Get-CimInstance -ClassName Win32_Battery | Select-Object -Property EstimatedChargeRemaining, BatteryStatus | ConvertTo-Json"
-            out = subprocess.check_output(["powershell", "-NoProfile", "-Command", cmd], text=True, timeout=2)
-            import json
-            data = json.loads(out)
-            if isinstance(data, list) and data:
-                data = data[0]
-            if isinstance(data, dict):
-                percent = data.get("EstimatedChargeRemaining", 100)
-                # BatteryStatus: 1 = Discharging, 2 = Unknown, 3 = Fully Charged, 4 = Low, 5 = Critical, 6 = Charging
-                battery_status = data.get("BatteryStatus", 2)
-                status["battery_percent"] = int(percent)
-                status["on_battery"] = battery_status in [1, 4, 5]
-        except Exception:
-            pass
+        return _get_windows_battery()
+    if sys.platform.startswith("linux"):
+        return _get_linux_battery()
+    return {"on_battery": False, "battery_percent": 100}
 
-    elif sys.platform.startswith("linux"):
-        try:
-            bat_path = "/sys/class/power_supply"
-            if os.path.exists(bat_path):
-                for b in os.listdir(bat_path):
-                    if b.startswith("BAT"):
-                        cap_file = os.path.join(bat_path, b, "capacity")
-                        status_file = os.path.join(bat_path, b, "status")
-                        if os.path.exists(cap_file):
-                            with open(cap_file, "r") as f:
-                                status["battery_percent"] = int(f.read().strip())
-                        if os.path.exists(status_file):
-                            with open(status_file, "r") as f:
-                                status["on_battery"] = f.read().strip().lower() == "discharging"
-                        break
-        except Exception:
-            pass
 
-    return status
+def _check_linux_thermal(max_temp_c: float) -> Tuple[bool, Optional[str]]:
+    thermal_dir = "/sys/class/thermal"
+    if not os.path.exists(thermal_dir):
+        return True, None
+    try:
+        for zone in os.listdir(thermal_dir):
+            temp_file = os.path.join(thermal_dir, zone, "temp")
+            if os.path.exists(temp_file):
+                temp = float(Path(temp_file).read_text(encoding="utf-8").strip()) / 1000.0
+                if temp > max_temp_c:
+                    return False, f"THERMAL_THROTTLE_HALT: CPU core temperature reached {temp:.1f}°C (> {max_temp_c}°C)."
+    except Exception:
+        pass
+    return True, None
 
 
 def check_thermal_and_battery(max_temp_c: float = 85.0, min_battery_pct: int = 15) -> Tuple[bool, Optional[str]]:
@@ -67,18 +97,8 @@ def check_thermal_and_battery(max_temp_c: float = 85.0, min_battery_pct: int = 1
     if power["on_battery"] and power["battery_percent"] < min_battery_pct:
         return False, f"THERMAL_THROTTLE_HALT: Battery critically low ({power['battery_percent']}%). Agent background loop paused."
 
-    # Temperature check (Linux /sys/class/thermal or graceful skip on Windows)
-    if sys.platform.startswith("linux") and os.path.exists("/sys/class/thermal"):
-        try:
-            for zone in os.listdir("/sys/class/thermal"):
-                temp_file = os.path.join("/sys/class/thermal", zone, "temp")
-                if os.path.exists(temp_file):
-                    with open(temp_file, "r") as f:
-                        temp = float(f.read().strip()) / 1000.0
-                        if temp > max_temp_c:
-                            return False, f"THERMAL_THROTTLE_HALT: CPU core temperature reached {temp:.1f}°C (> {max_temp_c}°C)."
-        except Exception:
-            pass
+    if sys.platform.startswith("linux"):
+        return _check_linux_thermal(max_temp_c)
 
     return True, None
 

@@ -5,7 +5,7 @@ Only approves code modification if both independent models reach consensus on th
 """
 
 from typing import Dict, Any, Tuple, Optional
-from src.engine import diagnose_and_patch
+from git_oops.engine import diagnose_and_patch
 
 
 def arbitrate_consensus(

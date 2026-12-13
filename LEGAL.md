@@ -1,6 +1,6 @@
 # Legal Information & Terms of Use
 
-Last Updated: November 2026
+Last Updated: December 2026
 
 Welcome to **git-oops**. Please read this document carefully before utilizing the software, its command-line interfaces, background hooks, Model Context Protocol (MCP) servers, or autonomous safety harnesses.
 
@@ -10,7 +10,7 @@ Welcome to **git-oops**. Please read this document carefully before utilizing th
 
 `git-oops` is licensed under the permissive **MIT License**.
 
-Copyright (c) 2026 Hao and contributors.
+Copyright (c) 2026 Hao610 and contributors.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
@@ -44,8 +44,10 @@ This includes, without limitation:
 
 We believe developer tools must respect privacy:
 - **No Remote Telemetry**: `git-oops` does NOT transmit user analytics, hardware fingerprints, file contents, or usage telemetry to any centralized or proprietary servers.
-- **Local State Storage**: All audit trails, blackbox flight records, local cache databases, and crash snapshots are stored strictly on the local machine under `~/.git_oops/`.
+- **Automatic Update Checks**: When connected, `git-oops` checks PyPI for package updates and may retrieve security-rule updates from the documented rule sources. These checks do not transmit source code, audit logs, or usage analytics.
+- **Local State Storage**: All audit trails, blackbox flight records, local cache databases, and crash snapshots are stored locally under `~/.git_oops/`, or under `GIT_OOPS_HOME` when it is set.
 - **Secret Redaction**: Automated redactors actively sanitize sensitive API tokens (such as AWS keys, OpenAI tokens, and GitHub personal access tokens) prior to log processing.
+- **Automated Anti-Tamper Isolation**: Continuous integration and repository governance strictly enforce air-gapped auditor isolation, ensuring untrusted branch code cannot modify automated verification or security policies without maintainer authorization.
 
 ---
 

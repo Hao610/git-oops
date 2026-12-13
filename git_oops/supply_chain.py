@@ -9,7 +9,7 @@ import re
 import os
 import json
 import urllib.request
-from typing import Tuple, Optional, List
+from typing import Tuple, Optional
 
 TOP_PYPI_PACKAGES = {
     "requests", "numpy", "pandas", "urllib3", "six", "botocore", "pytest",

@@ -6,8 +6,81 @@ Memory footprint: <15MB, 0 tokens, $0.00 cost.
 """
 
 import re
-import ast
 from typing import Tuple, Optional, Dict, Any
+
+
+def _solve_attribute_error(target_filepath: str, lines: list, error_log: str) -> Optional[dict]:
+    none_match = re.search(r"AttributeError:\s+'NoneType'\s+object\s+has\s+no\s+attribute\s+'([a-zA-Z0-9_]+)'", error_log)
+    if not none_match:
+        return None
+    attr = none_match.group(1)
+    line_num = _extract_line_number(error_log, target_filepath)
+    candidate_lines = [lines[line_num - 1]] if line_num and 1 <= line_num <= len(lines) else [l for l in lines if f".{attr}" in l]
+    for orig_line in candidate_lines:
+        var_match = re.search(r"([a-zA-Z0-9_]+)\." + re.escape(attr), orig_line)
+        if var_match:
+            var_name = var_match.group(1)
+            indent = len(orig_line) - len(orig_line.lstrip())
+            fixed_line = f"{' ' * indent}if {var_name} is not None:\n{' ' * (indent + 4)}{orig_line.strip()}"
+            return {
+                "root_cause": f"AttributeError: '{var_name}' evaluated to None before accessing '.{attr}'.",
+                "roast": f"Staff Engineer: Accessing '.{attr}' on None without a null check? What is this, amateur hour?",
+                "original_snippet": orig_line,
+                "fixed_snippet": fixed_line,
+                "git_patch": _make_diff(target_filepath, orig_line, fixed_line),
+                "model_used": "symbolic-rule-solver-v1",
+                "cost_usd": 0.0,
+                "is_cached": True
+            }
+    return None
+
+
+def _solve_key_error(target_filepath: str, lines: list, error_log: str) -> Optional[dict]:
+    key_match = re.search(r"KeyError:\s+['\"]?([a-zA-Z0-9_\-]+)['\"]?", error_log)
+    if not key_match:
+        return None
+    key = key_match.group(1)
+    line_num = _extract_line_number(error_log, target_filepath)
+    candidate_lines = [lines[line_num - 1]] if line_num and 1 <= line_num <= len(lines) else [l for l in lines if f"[{key}]" in l or f"['{key}']" in l or f'["{key}"]' in l]
+    for orig_line in candidate_lines:
+        pattern = rf"([a-zA-Z0-9_]+)\[['\"]{re.escape(key)}['\"]\]"
+        if re.search(pattern, orig_line):
+            fixed_line = re.sub(pattern, rf"\1.get('{key}')", orig_line)
+            return {
+                "root_cause": f"KeyError: Missing dictionary key '{key}'.",
+                "roast": f"Staff Engineer: Direct subscription on a dynamic dict? Ever heard of dict.get('{key}')?",
+                "original_snippet": orig_line,
+                "fixed_snippet": fixed_line,
+                "git_patch": _make_diff(target_filepath, orig_line, fixed_line),
+                "model_used": "symbolic-rule-solver-v1",
+                "cost_usd": 0.0,
+                "is_cached": True
+            }
+    return None
+
+
+def _solve_zero_division(target_filepath: str, lines: list, error_log: str) -> Optional[dict]:
+    if "ZeroDivisionError" not in error_log:
+        return None
+    line_num = _extract_line_number(error_log, target_filepath)
+    candidate_lines = [lines[line_num - 1]] if line_num and 1 <= line_num <= len(lines) else [l for l in lines if "/" in l]
+    for orig_line in candidate_lines:
+        div_match = re.search(r"/\s*([a-zA-Z0-9_]+)", orig_line)
+        if div_match:
+            denom = div_match.group(1)
+            fixed_line = orig_line.replace(f"/ {denom}", f"/ ({denom} if {denom} != 0 else 1)")
+            fixed_line = fixed_line.replace(f"/{denom}", f"/({denom} if {denom} != 0 else 1)")
+            return {
+                "root_cause": f"ZeroDivisionError: Denominator '{denom}' evaluated to zero.",
+                "roast": f"Staff Engineer: Dividing by '{denom}' without checking for zero? Elementary math, people.",
+                "original_snippet": orig_line,
+                "fixed_snippet": fixed_line,
+                "git_patch": _make_diff(target_filepath, orig_line, fixed_line),
+                "model_used": "symbolic-rule-solver-v1",
+                "cost_usd": 0.0,
+                "is_cached": True
+            }
+    return None
 
 
 def solve_symbolically(target_filepath: str, file_context: str, error_log: str) -> Optional[Dict[str, Any]]:
@@ -16,77 +89,13 @@ def solve_symbolically(target_filepath: str, file_context: str, error_log: str) 
     Returns diagnosis dict (matching engine.py format) or None if error requires deep LLM reasoning.
     """
     lines = file_context.splitlines()
-
-    # Pattern 1: AttributeError: 'NoneType' object has no attribute 'X'
-    none_match = re.search(r"AttributeError:\s+'NoneType'\s+object\s+has\s+no\s+attribute\s+'([a-zA-Z0-9_]+)'", error_log)
-    if none_match:
-        attr = none_match.group(1)
-        line_num = _extract_line_number(error_log, target_filepath)
-        candidate_lines = [lines[line_num - 1]] if line_num and 1 <= line_num <= len(lines) else [l for l in lines if f".{attr}" in l]
-
-        for orig_line in candidate_lines:
-            var_match = re.search(r"([a-zA-Z0-9_]+)\." + re.escape(attr), orig_line)
-            if var_match:
-                var_name = var_match.group(1)
-                indent = len(orig_line) - len(orig_line.lstrip())
-                fixed_line = f"{' ' * indent}if {var_name} is not None:\n{' ' * (indent + 4)}{orig_line.strip()}"
-                
-                return {
-                    "root_cause": f"AttributeError: '{var_name}' evaluated to None before accessing '.{attr}'.",
-                    "roast": f"Staff Engineer: Accessing '.{attr}' on None without a null check? What is this, amateur hour?",
-                    "original_snippet": orig_line,
-                    "fixed_snippet": fixed_line,
-                    "git_patch": _make_diff(target_filepath, orig_line, fixed_line),
-                    "model_used": "symbolic-rule-solver-v1",
-                    "cost_usd": 0.0,
-                    "is_cached": True
-                }
-
-    # Pattern 2: KeyError: 'X'
-    key_match = re.search(r"KeyError:\s+['\"]?([a-zA-Z0-9_\-]+)['\"]?", error_log)
-    if key_match:
-        key = key_match.group(1)
-        line_num = _extract_line_number(error_log, target_filepath)
-        candidate_lines = [lines[line_num - 1]] if line_num and 1 <= line_num <= len(lines) else [l for l in lines if f"[{key}]" in l or f"['{key}']" in l or f'["{key}"]' in l]
-
-        for orig_line in candidate_lines:
-            pattern = rf"([a-zA-Z0-9_]+)\[['\"]{re.escape(key)}['\"]\]"
-            if re.search(pattern, orig_line):
-                fixed_line = re.sub(pattern, rf"\1.get('{key}')", orig_line)
-                return {
-                    "root_cause": f"KeyError: Missing dictionary key '{key}'.",
-                    "roast": f"Staff Engineer: Direct subscription on a dynamic dict? Ever heard of dict.get('{key}')?",
-                    "original_snippet": orig_line,
-                    "fixed_snippet": fixed_line,
-                    "git_patch": _make_diff(target_filepath, orig_line, fixed_line),
-                    "model_used": "symbolic-rule-solver-v1",
-                    "cost_usd": 0.0,
-                    "is_cached": True
-                }
-
-    # Pattern 3: ZeroDivisionError: division by zero
-    if "ZeroDivisionError" in error_log:
-        line_num = _extract_line_number(error_log, target_filepath)
-        candidate_lines = [lines[line_num - 1]] if line_num and 1 <= line_num <= len(lines) else [l for l in lines if "/" in l]
-
-        for orig_line in candidate_lines:
-            div_match = re.search(r"/\s*([a-zA-Z0-9_]+)", orig_line)
-            if div_match:
-                denom = div_match.group(1)
-                fixed_line = orig_line.replace(f"/ {denom}", f"/ ({denom} if {denom} != 0 else 1)")
-                fixed_line = fixed_line.replace(f"/{denom}", f"/({denom} if {denom} != 0 else 1)")
-                return {
-                    "root_cause": f"ZeroDivisionError: Denominator '{denom}' evaluated to zero.",
-                    "roast": f"Staff Engineer: Dividing by '{denom}' without checking for zero? Elementary math, people.",
-                    "original_snippet": orig_line,
-                    "fixed_snippet": fixed_line,
-                    "git_patch": _make_diff(target_filepath, orig_line, fixed_line),
-                    "model_used": "symbolic-rule-solver-v1",
-                    "cost_usd": 0.0,
-                    "is_cached": True
-                }
-
-    return None
+    diag = _solve_attribute_error(target_filepath, lines, error_log)
+    if diag:
+        return diag
+    diag = _solve_key_error(target_filepath, lines, error_log)
+    if diag:
+        return diag
+    return _solve_zero_division(target_filepath, lines, error_log)
 
 
 def _extract_line_number(error_log: str, target_filepath: str) -> Optional[int]:

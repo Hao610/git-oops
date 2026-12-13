@@ -5,7 +5,6 @@ Zero fluff, zero hallucination: outputs roast + exact valid unified diff.
 """
 
 import os
-import re
 import json
 import requests
 from typing import Dict, Any, Optional

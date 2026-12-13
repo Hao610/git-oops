@@ -9,7 +9,7 @@ import os
 import shutil
 import tempfile
 import subprocess
-from typing import Tuple, List, Optional
+from typing import Tuple, Optional
 
 
 class ShadowWorkspace:
@@ -21,7 +21,16 @@ class ShadowWorkspace:
 
     def __enter__(self):
         # Create lightweight shadow sandbox excluding heavy git/cache directories
-        self.shadow_dir = tempfile.mkdtemp(prefix="git_oops_shadow_")
+        state_dir = os.environ.get("GIT_OOPS_HOME")
+        shadow_parent = state_dir
+        if state_dir:
+            real_root = os.path.normcase(self.real_root)
+            state_root = os.path.normcase(os.path.abspath(state_dir))
+            # A shadow directory must never be nested in what it copies.
+            if os.path.commonpath([real_root, state_root]) == real_root:
+                shadow_parent = os.path.join(os.path.dirname(self.real_root), ".git_oops_shadows")
+            os.makedirs(shadow_parent, exist_ok=True)
+        self.shadow_dir = tempfile.mkdtemp(prefix="git_oops_shadow_", dir=shadow_parent)
         self._sync_to_shadow()
         return self
 

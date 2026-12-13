@@ -1,0 +1,94 @@
+name: Weekly CVE Watchdog & Health Check
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"  # Every Monday at 03:17 UTC (jittered)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  weekly-health-check:
+    name: "git-oops Weekly CVE Watchdog"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: "Set up Python 3.11"
+        uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2f
+        with:
+          python-version: "3.11"
+
+      - name: "Install git-oops and audit tools"
+        run: |
+          pip install --quiet -e .
+          pip install --quiet pytest pip-audit
+
+      - name: "Run full test suite"
+        id: tests
+        continue-on-error: true
+        run: |
+          python -m pytest tests -v --tb=short -q 2>&1 | tail -20 > /tmp/test_output.txt
+          echo "exit_code=$?" >> $GITHUB_OUTPUT
+          cat /tmp/test_output.txt
+
+      - name: "Run git-oops --doctor"
+        id: doctor
+        continue-on-error: true
+        run: |
+          python -m git_oops --agent --doctor > /tmp/doctor_output.json 2>&1 || true
+          cat /tmp/doctor_output.json
+
+      - name: "OSV dependency vulnerability scan"
+        id: osv
+        continue-on-error: true
+        run: |
+          pip-audit --format=json > /tmp/osv_output.json 2>&1 || true
+          VULN_COUNT=$(python3 -c "import json,sys; d=json.load(open('/tmp/osv_output.json')); print(len(d.get('dependencies',[])))" 2>/dev/null || echo "0")
+          echo "vuln_count=$VULN_COUNT" >> $GITHUB_OUTPUT
+          cat /tmp/osv_output.json
+
+      - name: "Open alert Issue if failures detected"
+        if: steps.tests.outputs.exit_code != '0' || steps.osv.outputs.vuln_count != '0'
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
+        with:
+          script: |
+            const fs = require('fs');
+            const testExit = '${{ steps.tests.outputs.exit_code }}';
+            const vulnCount = '${{ steps.osv.outputs.vuln_count }}';
+
+            let testOutput = "(unavailable)";
+            try { testOutput = fs.readFileSync('/tmp/test_output.txt', 'utf8').slice(-1500); } catch(e) {}
+
+            let osvOutput = "(unavailable)";
+            try { osvOutput = fs.readFileSync('/tmp/osv_output.json', 'utf8').slice(-2000); } catch(e) {}
+
+            const sections = [];
+            if (testExit !== '0') {
+              sections.push(`### ❌ Test Suite Failures\n\`\`\`\n${testOutput}\n\`\`\``);
+            }
+            if (vulnCount !== '0') {
+              sections.push(`### 🔴 OSV CVE Vulnerabilities (${vulnCount} found)\n\`\`\`json\n${osvOutput}\n\`\`\``);
+            }
+
+            const body = `## 🚨 git-oops Weekly CVE Watchdog Alert
+
+            **Automated weekly health check detected issues** — human review required.
+
+            ${sections.join('\n\n')}
+
+            ---
+            _Opened automatically by the Weekly CVE Watchdog workflow. Close this issue once resolved._`;
+
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `[CVE Watchdog] Weekly health check failed — ${new Date().toISOString().slice(0,10)}`,
+              body: body.replace(/^            /gm, ''),
+              labels: ['security', 'automated'],
+            });

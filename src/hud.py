@@ -5,23 +5,18 @@ circuit breaker metrics, crash replay timelines, and instant panic rollback.
 Fortune-500 Production Grade Edition.
 """
 
-import os
-import sys
 import json
 import time
-import socket
 import threading
 import webbrowser
-from pathlib import Path
 from http.server import HTTPServer, BaseHTTPRequestHandler
-from typing import Optional
 
 from git_oops.circuit_breaker import get_daily_spend, get_default_config
-from git_oops.hardware import check_hardware_throttling, get_hardware_telemetry
+from git_oops.hardware import get_hardware_telemetry
 from git_oops.blackbox import list_flight_events, clear_flight_events
-from git_oops.watchdog import acquire_agent_lock, release_agent_lock
 from git_oops.salvage import run_reflog_autopsy
 from git_oops.hooks import run_l3_preflight
+from git_oops.approval_queue import list_approvals, resolve_approval
 
 ENTERPRISE_HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
@@ -446,6 +441,20 @@ ENTERPRISE_HTML_TEMPLATE = """<!DOCTYPE html>
         </div>
     </div>
 
+    <!-- Interactive L8 Approval Queue -->
+    <div class="card" style="margin-bottom: 28px;">
+        <div class="card-header">
+            <div>
+                <span class="card-label">L8 Interactive Approval Queue (Non-TTY Gate)</span>
+                <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px;">Gated agent commands (git push, tag, critical invariants) awaiting human sign-off.</div>
+            </div>
+            <span id="pending-count-badge" class="badge badge-ci">0 PENDING</span>
+        </div>
+        <div id="approval-queue-list" style="margin-top: 12px; font-size: 13px; color: var(--text-muted);">
+            No pending approvals. All agent gates nominal.
+        </div>
+    </div>
+
     <!-- Blackbox Flight Recorder Audit Table -->
     <div class="card" style="margin-bottom: 28px;">
         <div class="card-header">
@@ -624,7 +633,54 @@ ENTERPRISE_HTML_TEMPLATE = """<!DOCTYPE html>
         }
 
         setInterval(refreshData, 2000);
+        setInterval(refreshApprovals, 2000);
         refreshData();
+        refreshApprovals();
+
+        async function refreshApprovals() {
+            try {
+                const res = await fetch('/api/approvals');
+                const data = await res.json();
+                const items = data.approvals || [];
+                const pending = items.filter(i => i.status === 'PENDING_APPROVAL');
+                document.getElementById('pending-count-badge').innerText = pending.length + ' PENDING';
+                const box = document.getElementById('approval-queue-list');
+                if (items.length === 0) {
+                    box.innerHTML = 'No pending approvals. All agent gates nominal.';
+                    return;
+                }
+                box.innerHTML = items.slice(0, 10).map(i => `
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--border-subtle);border-radius:8px;margin-bottom:8px;background:rgba(255,255,255,0.02);">
+                        <div>
+                            <span class="badge ${i.status === 'PENDING_APPROVAL' ? 'badge-ci' : (i.status === 'APPROVED' ? 'badge-human' : 'badge-agent')}">${i.status}</span>
+                            <strong style="color:var(--text-main);margin-left:8px;">${i.command}</strong>
+                            <span style="color:var(--text-muted);font-size:11px;margin-left:8px;">(${i.agent_id} • ${i.risk_verdict})</span>
+                        </div>
+                        ${i.status === 'PENDING_APPROVAL' ? `
+                        <div style="display:flex;gap:6px;">
+                            <button class="btn btn-primary" onclick="decideApproval('${i.id}', 'APPROVED')">✓ Approve</button>
+                            <button class="btn" onclick="decideApproval('${i.id}', 'REJECTED')">✗ Reject</button>
+                            <button class="btn btn-danger" onclick="decideApproval('${i.id}', 'FROZEN')">🚨 Freeze</button>
+                        </div>` : `<span style="font-size:11px;color:var(--text-muted);">${i.resolved_at || ''}</span>`}
+                    </div>
+                `).join('');
+            } catch (e) {}
+        }
+
+        async function decideApproval(id, decision) {
+            try {
+                const res = await fetch('/api/approvals/decide', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({id, decision})
+                });
+                const r = await res.json();
+                showToast(r.success ? ('Request ' + id + ' marked ' + decision) : 'Decision failed', !r.success);
+                refreshApprovals();
+            } catch (e) {
+                showToast('Approval error: ' + e, true);
+            }
+        }
     </script>
 </body>
 </html>
@@ -637,6 +693,13 @@ class OopsHUDHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
+    def _send_json(self, code: int, payload: dict) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(json.dumps(payload).encode("utf-8"))
+
     def do_GET(self):
         if self.path == "/" or self.path.startswith("/?"):
             self.send_response(200)
@@ -645,59 +708,50 @@ class OopsHUDHandler(BaseHTTPRequestHandler):
             self.send_header("Pragma", "no-cache")
             self.send_header("Expires", "0")
             self.end_headers()
-
             try:
                 from git_oops import __version__
             except Exception:
-                try:
-                    from src import __version__
-                except Exception:
-                    __version__ = "1.2.1"
-
-            rendered = ENTERPRISE_HTML_TEMPLATE.replace("{{VERSION}}", __version__)
-            self.wfile.write(rendered.encode("utf-8"))
+                __version__ = "1.3.0"
+            self.wfile.write(ENTERPRISE_HTML_TEMPLATE.replace("{{VERSION}}", __version__).encode("utf-8"))
         elif self.path == "/api/telemetry":
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Cache-Control", "no-cache")
-            self.end_headers()
-
             cfg = get_default_config()
-            spend = get_daily_spend()
-            hw_telemetry = get_hardware_telemetry()
-            events = list_flight_events(limit=25)
-
-            data = {
-                "daily_spend": spend,
+            self._send_json(200, {
+                "daily_spend": get_daily_spend(),
                 "budget": cfg.get("daily_budget", 1.0),
-                "hw": hw_telemetry,
-                "events": events
-            }
-            self.wfile.write(json.dumps(data).encode("utf-8"))
+                "hw": get_hardware_telemetry(),
+                "events": list_flight_events(limit=25),
+            })
+        elif self.path == "/api/approvals":
+            self._send_json(200, {"approvals": list_approvals()})
         else:
             self.send_response(404)
             self.end_headers()
 
+    def _handle_approval_decide(self) -> None:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except Exception:
+            body = {}
+        updated = resolve_approval(str(body.get("id", "")), str(body.get("decision", "")))
+        if updated:
+            self._send_json(200, {"success": True, "approval": updated})
+        else:
+            self._send_json(400, {"success": False, "error": "Invalid approval id or decision"})
+
     def do_POST(self):
         if self.path == "/api/panic_salvage":
             recovered = run_reflog_autopsy()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            msg = f"Salvage complete. Rescued {len(recovered)} lost commit snapshots from reflog."
-            self.wfile.write(json.dumps({"success": True, "message": msg}).encode("utf-8"))
+            self._send_json(200, {"success": True, "message": f"Salvage complete. Rescued {len(recovered)} lost commit snapshots from reflog."})
         elif self.path == "/api/clear_events":
             clear_flight_events()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps({"success": True}).encode("utf-8"))
+            self._send_json(200, {"success": True})
         elif self.path == "/api/l3_check":
-            passed, violations, report = run_l3_preflight()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps({"passed": passed, "report": report}).encode("utf-8"))
+            passed, _, report = run_l3_preflight()
+            self._send_json(200, {"passed": passed, "report": report})
+        elif self.path == "/api/approvals/decide":
+            self._handle_approval_decide()
         else:
             self.send_response(404)
             self.end_headers()

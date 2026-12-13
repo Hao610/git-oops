@@ -9,6 +9,7 @@ Comprehensive Suite for Git-Oops Advanced Agent-Harness Architecture:
 """
 
 import os
+from types import SimpleNamespace
 import pytest
 from src.firewall import check_command_safety
 from src.squeezer import compress_traceback, redact_secrets
@@ -30,6 +31,34 @@ def test_firewall_blocks_destructive_commands():
     # Safe command
     safe, _ = check_command_safety("pytest tests/ -v")
     assert safe is True
+
+
+def test_firewall_blocks_workspace_deletion_and_shell_chaining():
+    for command in ("rm -rf .", "python app.py && rm -rf .", "echo $(whoami)"):
+        safe, reason = check_command_safety(command)
+        assert safe is False
+        assert "BLOCKED" in reason
+
+
+def test_shadow_verification_never_modifies_real_file_without_confirmation(tmp_path):
+    from git_oops.cli import _apply_and_report_patch
+
+    target = tmp_path / "sample.py"
+    target.write_text("value = 1\n", encoding="utf-8")
+    args = SimpleNamespace(shadow=True, agent_mode=True, yes=False, error="test error")
+    diagnosis = {
+        "git_patch": "",
+        "original_snippet": "value = 1",
+        "fixed_snippet": "value = 2",
+        "roast": "",
+        "root_cause": "test",
+        "cost_usd": 0.0,
+        "is_cached": True,
+    }
+
+    _apply_and_report_patch(args, str(target), diagnosis)
+
+    assert target.read_text(encoding="utf-8") == "value = 1\n"
 
 
 def test_firewall_blocks_hallucinated_package_install():

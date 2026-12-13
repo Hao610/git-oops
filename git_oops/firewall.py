@@ -24,6 +24,7 @@ AGENT_ENV_VARS = (
 # Disastrous command signatures that agents must never execute
 BLOCKED_COMMAND_PATTERNS = [
     (r"\brm\s+-[rRfF]*\s+[/~*]", "Destructive root/home/wildcard filesystem deletion"),
+    (r"\brm\s+-[rRfF]*\s+(?:\.|\.\\|\./)(?:\s|$)", "Destructive recursive deletion of the current workspace"),
     (r"\brmdir\s+/[sS]\s+/[qQ]", "Windows destructive root deletion"),
     (r"\bdel\s+/[fF]\s+/[sS]\s+/[qQ]\s+[*A-Za-z]:", "Windows full drive wiping"),
     (r"\bgit\s+reset\s+--hard\s+HEAD~[5-9]|\bgit\s+reset\s+--hard\s+[a-f0-9]{7,}", "Deep irreversible commit history wipe"),
@@ -33,6 +34,8 @@ BLOCKED_COMMAND_PATTERNS = [
     (r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:", "Fork bomb terminal crash"),
     (r"\b(chmod|chown)\s+-R\s+777\s+[/~]", "Catastrophic global permission compromise")
 ]
+
+SHELL_CONTROL_OPERATORS = (";", "&&", "||", "`", "$(", "\n", "\r")
 
 # Well-known hallucinated or typosquatted AI package traps
 SUSPICIOUS_PACKAGE_PATTERNS = [
@@ -133,9 +136,13 @@ def verify_human_affirmation(
     reader = tty_reader or _read_physical_tty
     entered = reader(prompt)
     if entered is None:
+        from git_oops.approval_queue import enqueue_approval, wait_for_hud_approval
+        item = enqueue_approval(command=command, agent_id=agent_id, risk_verdict="L8_TTY_REQUIRED")
+        if os.environ.get("GIT_OOPS_HUD_WAIT") == "1":
+            return wait_for_hud_approval(item["id"])
         return False, (
             f"HUMAN_AFFIRMATION_DENIED: No physical TTY available to confirm '{command}' "
-            f"from agent '{agent_id}'."
+            f"from agent '{agent_id}'. Queued as '{item['id']}' in Web HUD."
         )
     if entered.strip().upper() != token:
         return False, (
@@ -154,6 +161,8 @@ def check_command_safety(command: str) -> Tuple[bool, Optional[str]]:
         return False, f"EMERGENCY_FREEZE_BLOCKED: {freeze_reason}"
 
     cmd = command.strip()
+    if any(operator in cmd for operator in SHELL_CONTROL_OPERATORS):
+        return False, "EXECUTION_FIREWALL_BLOCKED: Shell control operators are not permitted. Run one direct command at a time."
     if _has_pipe_to_shell(cmd):
         return False, "EXECUTION_FIREWALL_BLOCKED: Piped remote script execution (downloader | shell) detected via shlex."
 

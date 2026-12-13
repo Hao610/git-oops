@@ -1,10 +1,11 @@
 """
-Git-Oops CLI Entrypoint
+Git-Oops CLI Entrypoint — v1.3.0 (The Final Edition)
 Interactive terminal UX with rich color support and safety controls.
 Usage:
   git-oops --file src/app.py --error "TypeError: ..."
   git-oops --status
-  git-oops --set-budget 2.0
+  git-oops --quality-audit
+  git-oops --doctor
 """
 
 import sys
@@ -21,34 +22,34 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-from src.circuit_breaker import (
+from git_oops.circuit_breaker import (
     get_daily_spend,
     get_default_config,
     set_config_value,
     check_release_velocity,
 )
-from src.engine import diagnose_and_patch, apply_patch_to_file, rollback_file
-from src.firewall import check_command_safety
-from src.squeezer import compress_traceback
-from src.watchdog import (
+from git_oops.engine import diagnose_and_patch, apply_patch_to_file, rollback_file
+from git_oops.firewall import check_command_safety
+from git_oops.squeezer import compress_traceback
+from git_oops.watchdog import (
     check_anti_thrashing,
     freeze_workstation,
     unfreeze_workstation,
     kill_orphaned_agents,
 )
-from src.guardian import verify_patch_in_sandbox, check_ghost_imports
-from src.blackbox import record_step, rewind_step, list_flight_events, register_antibody, match_antibody
-from src.mcp_server import run_mcp_server
-from src.shadow import ShadowWorkspace
-from src.consensus import arbitrate_consensus
-from src.sentinel import (
+from git_oops.guardian import verify_patch_in_sandbox, check_ghost_imports
+from git_oops.blackbox import record_step, rewind_step, list_flight_events, register_antibody, match_antibody
+from git_oops.mcp_server import run_mcp_server
+from git_oops.shadow import ShadowWorkspace
+from git_oops.consensus import arbitrate_consensus
+from git_oops.sentinel import (
     check_egress_security,
     check_license_taint,
     check_code_complexity,
     check_nesting_and_complexity,
 )
-from src.hud import start_hud_server
-from src.hooks import (
+from git_oops.hud import start_hud_server
+from git_oops.hooks import (
     run_l3_preflight,
     run_pre_push_check,
     setup_global_hooks,
@@ -56,15 +57,21 @@ from src.hooks import (
     set_task_scope,
     clear_task_scope,
 )
-from src.rules import trigger_ota_update_background, sync_security_rules_foreground
-from src.replay import inspect_crash_snapshot
-from src.salvage import run_reflog_autopsy
-from src.solver import solve_with_ast
-from src.supply_chain import scan_dependencies_file
-from src.reviewer import review_pull_request, format_pr_review_markdown
-from src.hardware import get_hardware_telemetry
-from src.tester import synthesize_regression_test
-from src.ui import (
+from git_oops.rules import sync_security_rules_foreground
+from git_oops.replay import inspect_crash_snapshot
+from git_oops.salvage import run_reflog_autopsy
+from git_oops.solver import solve_with_ast
+from git_oops.supply_chain import scan_dependencies_file
+from git_oops.reviewer import review_pull_request, format_pr_review_markdown
+from git_oops.hardware import get_hardware_telemetry
+from git_oops.tester import synthesize_regression_test
+from git_oops.quality_audit import run_quality_audit, format_quality_report
+from git_oops.doctor import run_doctor, format_doctor_report
+from git_oops.uninstall import uninstall_hooks
+from git_oops.report_export import save_report
+from git_oops.policy import generate_default_oops_toml
+from git_oops.updater import set_auto_update_enabled
+from git_oops.ui import (
     print_banner,
     draw_card,
     render_diff,
@@ -140,9 +147,90 @@ def _handle_scope_and_gates(args) -> bool:
     return False
 
 
+def _handle_auto_update_toggle(args) -> bool:
+    if args.disable_auto_update:
+        set_auto_update_enabled(False)
+        msg = "Background PyPI auto-updates disabled. Run 'git-oops --enable-auto-update' to re-enable."
+        _emit_gate_result(args.agent_mode, {"auto_update_enabled": False, "message": msg}, "AUTO-UPDATER DISABLED", msg, FG_YELLOW)
+        return True
+    if args.enable_auto_update:
+        set_auto_update_enabled(True)
+        msg = "Background PyPI auto-updates enabled."
+        _emit_gate_result(args.agent_mode, {"auto_update_enabled": True, "message": msg}, "AUTO-UPDATER ENABLED", msg, FG_GREEN)
+        return True
+    return False
+
+
 def _handle_governance_flags(args) -> bool:
-    """Handles v1.2.1 Sovereign Governance & Anti-Slop CLI flags."""
-    return _handle_freeze_and_sweep(args) or _handle_scope_and_gates(args)
+    """Handles Sovereign Governance & Anti-Slop CLI flags."""
+    return _handle_freeze_and_sweep(args) or _handle_scope_and_gates(args) or _handle_auto_update_toggle(args)
+
+
+def _handle_v13_commands(args) -> bool:
+    """Handles v1.3.0 commands: --quality-audit, --doctor, --uninstall-hooks, --init-policy."""
+
+    if args.quality_audit:
+        if not args.agent_mode:
+            print_banner()
+            spin_task("Running Unified Code Quality Audit across all 6 dimensions...", duration=0.4)
+        passed, report = run_quality_audit(
+            agent_mode=args.agent_mode,
+            run_tests=not args.no_tests,
+        )
+        if args.export_report:
+            fmt = "json" if args.agent_mode else "markdown"
+            out_path = save_report(report, "git_oops_quality_report", fmt=fmt)
+            if not args.agent_mode:
+                print(f"\n📄 Report exported: {out_path}")
+        formatted = format_quality_report(report, agent_mode=args.agent_mode)
+        print(formatted)
+        sys.exit(0 if passed else 1)
+
+    if args.doctor:
+        passed, checks = run_doctor(agent_mode=args.agent_mode)
+        formatted = format_doctor_report(passed, checks, agent_mode=args.agent_mode)
+        print(formatted)
+        sys.exit(0 if passed else 1)
+
+    if args.uninstall_hooks:
+        ok, msg = uninstall_hooks(remove_state=args.purge_state)
+        _emit_gate_result(
+            args.agent_mode,
+            {"success": ok, "message": msg},
+            "HOOKS UNINSTALLED" if ok else "UNINSTALL FAILED",
+            msg,
+            FG_GREEN if ok else FG_RED,
+        )
+        return True
+
+    if args.init_policy:
+        import os
+        toml_content = generate_default_oops_toml()
+        policy_path = ".oops.toml"
+        if os.path.exists(policy_path):
+            _emit_gate_result(
+                args.agent_mode,
+                {"skipped": True, "reason": ".oops.toml already exists"},
+                "POLICY FILE EXISTS",
+                ".oops.toml already exists. Remove it first if you want to regenerate.",
+                FG_YELLOW,
+            )
+        else:
+            with open(policy_path, "w", encoding="utf-8") as f:
+                f.write(toml_content)
+            _emit_gate_result(
+                args.agent_mode,
+                {"created": True, "path": policy_path},
+                "POLICY FILE CREATED",
+                f"Created .oops.toml at {policy_path}. Edit to customize governance thresholds.",
+                FG_GREEN,
+            )
+        return True
+
+    return False
+
+
+
 
 
 def _handle_hooks_and_hud(args) -> bool:
@@ -364,11 +452,15 @@ def _validate_patch_safety(args, filepath: str, diagnosis: dict) -> bool:
 def _apply_and_report_patch(args, filepath: str, diagnosis: dict) -> None:
     patch_str = str(diagnosis.get("git_patch", ""))
     if args.shadow:
-        with ShadowWorkspace() as shadow:
+        target_path = os.path.abspath(filepath)
+        with ShadowWorkspace(root_dir=os.path.dirname(target_path)) as shadow:
+            shadow_file = os.path.join(shadow.shadow_dir, os.path.basename(target_path))
             if not args.agent_mode:
                 draw_card("SHADOW WORKSPACE ISOLATION", f"Dry-running patch inside temporary shadow container: {shadow.shadow_dir}", color_border=FG_CYAN, color_title=FG_CYAN)
-            if apply_patch_to_file(os.path.join(shadow.shadow_dir, filepath), diagnosis["original_snippet"], diagnosis["fixed_snippet"]):
-                shadow.commit_file_to_real(filepath)
+            if apply_patch_to_file(shadow_file, diagnosis["original_snippet"], diagnosis["fixed_snippet"]):
+                # The shadow workspace is verification only.  The normal
+                # confirmation path below is the sole way to alter real files.
+                pass
 
     if args.agent_mode:
         if args.yes:
@@ -403,7 +495,7 @@ def _apply_and_report_patch(args, filepath: str, diagnosis: dict) -> None:
 
 def _build_arg_parser(saved_cfg: dict) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="git-oops", description="Brutally honest terminal crash fixer with daily spend-protection circuit breaker.")
-    parser.add_argument("-v", "--version", action="version", version="git-oops v1.2.1 (The Sovereign AI Governance Edition)")
+    parser.add_argument("-v", "--version", action="version", version="git-oops v1.3.0 (The Final Edition)")
     parser.add_argument("-f", "--file", help="Path to the file that crashed", default=None)
     parser.add_argument("-e", "--error", help="Error message or traceback string", default=None)
     parser.add_argument("-b", "--budget", help="Daily API spend ceiling in USD (default: $1.00)", type=float, default=saved_cfg.get("daily_budget", 1.0))
@@ -440,6 +532,16 @@ def _build_arg_parser(saved_cfg: dict) -> argparse.ArgumentParser:
     parser.add_argument("--max-files", help="Max staged files allowed under active L6 scope", type=int, default=None)
     parser.add_argument("--check-velocity", help="Check release velocity circuit breaker", action="store_true")
     parser.add_argument("--verify-gate", help="Run L4 Anti-Slop complexity & nesting gate on a Python file", default=None)
+    # --- v1.3.0 Final Edition ---
+    parser.add_argument("--quality-audit", help="Unified Code Quality Audit Gate: all 6 dimensions", action="store_true")
+    parser.add_argument("--no-tests", help="Skip incremental test execution during --quality-audit", action="store_true")
+    parser.add_argument("--export-report", help="Export quality audit as Markdown or JSON report file", action="store_true")
+    parser.add_argument("--doctor", help="One-command system health diagnostics (Python, Git, hooks, rules)", action="store_true")
+    parser.add_argument("--uninstall-hooks", help="Cleanly uninstall git-oops global hooks and restore prior hooksPath", action="store_true")
+    parser.add_argument("--purge-state", help="With --uninstall-hooks: also remove ~/.git_oops state directory entirely", action="store_true")
+    parser.add_argument("--init-policy", help="Create a default .oops.toml project-level policy file in the current repo", action="store_true")
+    parser.add_argument("--disable-auto-update", help="Disable background PyPI auto-update polling", action="store_true")
+    parser.add_argument("--enable-auto-update", help="Enable background PyPI auto-update polling", action="store_true")
     return parser
 
 
@@ -460,6 +562,7 @@ def _resolve_crash_input(args) -> bool:
 
 def _dispatch_early_handlers(args) -> bool:
     handlers = (
+        _handle_v13_commands,
         _handle_governance_flags,
         _handle_hooks_and_hud,
         _handle_replay_and_salvage,
@@ -472,8 +575,6 @@ def _dispatch_early_handlers(args) -> bool:
 
 def main():
     args = _build_arg_parser(get_default_config()).parse_args()
-    ensure_auto_hooks()
-    trigger_ota_update_background()
 
     if _dispatch_early_handlers(args) or not _resolve_crash_input(args):
         return

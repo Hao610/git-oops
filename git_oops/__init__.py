@@ -1,15 +1,15 @@
 """
 git-oops: The Autonomous Terminal Crash Fixer & AI Agent Safety Harness.
-Version 1.2.1 (The Eight Pillars Edition)
+Version 1.3.0 (The Final Edition)
 """
 
-__version__ = "1.2.1"
+__version__ = "1.3.0"
 
 from git_oops.hooks import ensure_auto_hooks
 from git_oops.rules import trigger_ota_update_background
 from git_oops.updater import setup_startup_auto_updater, trigger_background_self_upgrade
 
-# Auto-bootstrap zero-step hooks, OTA security rules, and autonomous auto-updater
+# Automatic hooks, rule updates, and package updates are product features.
 try:
     ensure_auto_hooks()
     trigger_ota_update_background()

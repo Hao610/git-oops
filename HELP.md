@@ -104,7 +104,7 @@ Zero ANSI garbage, 100% reliable programmatic parsing across any autonomous agen
 | :--- | :--- | :--- |
 | **Machine-Readable Mode** | `git-oops -a -f app.py -e "..." -y` | Emits pure JSON without ANSI colors for AI parsing (`-a` / `--agent`). |
 | **Start MCP Server** | `git-oops -m` / `--mcp` | Listens on stdio (JSON-RPC 2.0) for Claude, Cursor, Antigravity, Qoder, etc. |
-| **Shadow Sandbox Isolation** | `git-oops --shadow -f app.py -e "..."` | Dry-runs patch in an isolated temporary clone directory. |
+| **Shadow Sandbox Isolation** | `git-oops --shadow -f app.py -e "..."` | Verifies a patch in an isolated temporary clone; the real file still requires confirmation or `--yes`. |
 | **Dual-Model Consensus** | `git-oops --consensus -f app.py -e "..."` | Dispatches to two models; only patches if both agree. |
 | **View Flight Recorder** | `git-oops --flight-log` | Displays audit log of recent agent decisions. |
 | **Rewind Step** | `git-oops --rewind <step_id>` | Restores file state back to a previous snapshot step. |
@@ -145,10 +145,9 @@ Run `pip install -e .` inside the repository directory, or run with `python -m s
 Yes! `git-oops` includes a deterministic offline diagnostic critic. You can test all 20 safety features, UI cards, and diff applications completely offline without an internet connection or credit card.
 
 ### Q3: What is the privacy policy regarding my code and files?
-`git-oops` operates under a strict **100% Local & Zero-Telemetry Guarantee**:
-- No user analytics, telemetry tracking, or background pings are ever dispatched.
-- All 20 defense modules (firewall, squeezer, AST linter, shadow workspace, etc.) run locally on your device.
-- All audit data (flight recorder, snapshots, and antibody patterns) is stored exclusively on your local disk at `~/.git_oops/`.
+`git-oops` does not send user analytics, source files, or audit logs to a central service. Its safety checks run locally, and audit data stays on local disk at `~/.git_oops/` (or `GIT_OOPS_HOME` when set).
+
+When a network connection is available, the automatic updater checks PyPI for newer releases and the security-rules updater may contact its documented update sources. Those version and rule checks are not usage telemetry.
 - Secret redaction automatically masks all API keys and bearer credentials before any prompt reaches an LLM.
 
 ### Q4: What happens if an AI Agent proposes a bad patch that breaks my code?
@@ -205,7 +204,7 @@ All files are housed strictly inside your operating system's local user home dir
 - Antibody DB: `~/.git_oops/memory/antibodies.json`
 
 ### Q9: Does `git-oops` require internet access?
-No. Aside from optional cloud REST calls to Gemini/Claude when you provide an API key, the entire core harness (firewall, squeezer, watchdog, linter, sandbox, and local cache) operates completely air-gapped without an internet connection.
+The core harness (firewall, squeezer, watchdog, linter, sandbox, and local cache) works without an internet connection. When online, git-oops automatically checks PyPI for package updates and may refresh security rules; optional cloud LLM integrations also require network access.
 
 ### Q10: How do I run `git-oops` in CI/CD pipelines (GitHub Actions, GitLab CI)?
 Pass the `--agent` (or `--json`) flag along with `--yes` to auto-apply validated fixes without prompting:
@@ -222,9 +221,15 @@ Standard linters check formatting and known syntax errors on static code, but th
 4. Don't provide an isolated shadow workspace or multi-agent concurrency mutex locks.
 `git-oops` is an active **runtime safety harness and autonomous supervisor** specifically built for the era of AI coding agents.
 
-### Q13: What new features and flags are available in v1.2.1 (The Eight Pillars Edition)?
-v1.2.1 establishes the complete L1 to L8 defense continuum (from terminal crash interception to cognitive anti-slop and human operator sanity guards), background silent self-upgrading, top-level `git_oops` namespace, and enterprise commands:
-- **`python -m git_oops`** or **`git-oops`**: Runs anywhere with zero Windows Smart App Control unsigned binary warnings.
+### Q13: What new features and flags are available in v1.3.0 (The Final Edition)?
+v1.3.0 introduces the complete Polyglot L4 Anti-Slop suite, L6 Critical Invariant Guard, unified pre-commit quality gate, PR Truth Auditor, and one-command system diagnostics:
+- **`git-oops --quality-audit`**: Runs the 6-dimension Unified Code Quality Gate (Polyglot complexity, dead imports, zombie files, bare exceptions, AST security, test integrity).
+- **`git-oops --doctor`**: Single-command diagnostics checking Python, Git, global hook bindings, state directory permissions, and local LLM connectivity.
+- **`git-oops --export-report`**: Generates ready-to-paste PR Markdown scorecards or JSON compliance reports.
+- **`git-oops --init-policy`**: Creates a default `.oops.toml` configuration template at repository root.
+- **`git-oops --uninstall-hooks`**: Cleanly removes global git-oops hook shims and safely restores your previous `core.hooksPath`.
+- **`git-oops --disable-auto-update` / `--enable-auto-update`**: Toggles background PyPI auto-update polling for air-gapped or pinned environments.
+- **`GIT_OOPS_BYPASS=1`**: Emergency hook bypass environment variable (every bypass is recorded in the Blackbox audit trail).
 - **`git-oops --hud`**: Launches the Obsidian Glassmorphism Web HUD (`http://localhost:8443`) for real-time telemetry (L8 full defense).
 - **`git-oops --pre-commit`**: Executes the sub-second pre-flight checks (L1-L8 local gatekeeper).
 - **`git-oops --pre-push`**: Verifies branch protection and checks outgoing commits before pushing.

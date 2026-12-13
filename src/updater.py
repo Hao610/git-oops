@@ -1,5 +1,5 @@
 """
-Git-Oops Self-Evolution & Autonomous Auto-Upgrade Engine (v1.2.1)
+Git-Oops Self-Evolution & Autonomous Auto-Upgrade Engine (v1.3.0)
 1. Automatic Windows/POSIX Startup Silent Auto-Updater (Runs quietly on computer boot when network connects).
 2. Zero-Latency Background Daemon Auto-Upgrade (Checks PyPI in background thread on routine git commands).
 3. Runtime health evaluation & auto-migration against bit-rot.
@@ -13,7 +13,7 @@ import subprocess
 import threading
 import urllib.request
 from pathlib import Path
-from typing import Dict, Any, List, Tuple, Optional
+from typing import Dict, Any, Tuple
 
 UPDATE_DIR = Path.home() / ".git_oops"
 UPDATE_CACHE_FILE = UPDATE_DIR / "update_cache.json"
@@ -32,7 +32,7 @@ def get_current_version() -> str:
             from src import __version__
             return __version__
         except Exception:
-            return "1.2.1"
+            return "1.3.0"
 
 
 def _parse_version(v_str: str) -> Tuple[int, ...]:
@@ -143,11 +143,45 @@ def _background_update_worker():
         pass
 
 
+def _get_config_file() -> Path:
+    home = os.environ.get("GIT_OOPS_HOME", str(UPDATE_DIR))
+    return Path(home) / "config.json"
+
+
+def is_auto_update_enabled() -> bool:
+    """Checks whether background auto-update is enabled in local config."""
+    cfg_file = _get_config_file()
+    if not cfg_file.exists():
+        return True
+    try:
+        cfg = json.loads(cfg_file.read_text(encoding="utf-8"))
+        return bool(cfg.get("auto_update_enabled", True))
+    except Exception:
+        return True
+
+
+def set_auto_update_enabled(enabled: bool) -> bool:
+    """Enables or disables background PyPI auto-updates persistently."""
+    cfg_file = _get_config_file()
+    cfg_file.parent.mkdir(parents=True, exist_ok=True)
+    cfg: Dict[str, Any] = {}
+    if cfg_file.exists():
+        try:
+            cfg = json.loads(cfg_file.read_text(encoding="utf-8"))
+        except Exception:
+            cfg = {}
+    cfg["auto_update_enabled"] = bool(enabled)
+    cfg_file.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    return bool(enabled)
+
+
 def trigger_background_self_upgrade():
     """
     Spawns a non-blocking daemon thread to quietly update git-oops in the background.
     Zero latency impact on user commands (<0.001s).
     """
+    if not is_auto_update_enabled():
+        return
     t = threading.Thread(target=_background_update_worker, daemon=True, name="git-oops-autoupdate")
     t.start()
 
@@ -192,6 +226,8 @@ def setup_startup_auto_updater() -> bool:
     Configures autonomous silent auto-updating upon user logon / system boot.
     Does not require administrator privileges.
     """
+    if not is_auto_update_enabled():
+        return False
     try:
         if sys.platform == "win32":
             return _setup_windows_startup()

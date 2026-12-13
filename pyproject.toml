@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "git-oops"
-version = "1.2.1"
-description = "The Dual-Mode Terminal Crash Fixer & Autonomous AI Agent Safety Harness (Enterprise Edition)."
+version = "1.3.0"
+description = "The Dual-Mode Terminal Crash Fixer & Autonomous AI Agent Safety Harness (Final Edition)."
 readme = "README.md"
-authors = [{ name = "Hao" }]
+authors = [{ name = "Hao610" }]
 license = "MIT"
 requires-python = ">=3.9"
 dependencies = [

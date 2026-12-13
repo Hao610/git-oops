@@ -5,11 +5,10 @@ Connects directly to local Ollama (http://localhost:11434) or vLLM / LM Studio (
 """
 
 import os
-import sys
 import json
 import urllib.request
 import urllib.error
-from typing import Tuple, Dict, Any, Optional
+from typing import Tuple, Optional
 
 DEFAULT_OLLAMA_URL = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 DEFAULT_VLLM_URL = os.environ.get("VLLM_HOST", "http://localhost:8000")

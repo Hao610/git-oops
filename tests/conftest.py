@@ -5,7 +5,13 @@ the host operator's production memory, audit logs, or circuit breaker telemetry.
 """
 
 import os
+from pathlib import Path
 import pytest
+
+# Test modules are imported during collection, before fixtures run.  Set a
+# writable home up front so module-level paths remain isolated as well.
+_TEST_HOME = Path(__file__).parent.parent / ".pytest-state"
+os.environ.setdefault("GIT_OOPS_HOME", str(_TEST_HOME))
 
 
 @pytest.fixture(autouse=True)

@@ -6,16 +6,15 @@ in the background when internet is available, with pure offline baseline fallbac
 """
 
 import os
-import sys
 import json
 import time
 import urllib.request
 import urllib.error
 import threading
 from pathlib import Path
-from typing import Dict, Any, List, Tuple, Optional
+from typing import Dict, Any, Tuple, Optional
 
-RULES_DIR = Path.home() / ".git_oops" / "rules"
+RULES_DIR = Path(os.environ.get("GIT_OOPS_HOME", str(Path.home() / ".git_oops"))) / "rules"
 RULES_FILE = RULES_DIR / "security_rules.json"
 RULES_CACHE_META = RULES_DIR / "rules_meta.json"
 
@@ -24,7 +23,7 @@ SYNC_INTERVAL_SECONDS = 86400
 
 # Built-in offline baseline rules (Hardened fallback - zero network required)
 OFFLINE_BASELINE_RULES: Dict[str, Any] = {
-    "version": "1.2.1-baseline",
+    "version": "1.3.0-baseline",
     "last_updated": 1731550000,
     "secret_patterns": [
         {"pattern": r"(?i)(?:api[_-]?key|secret|password|passwd|auth[_-]?token)\s*[:=]\s*['\"]([a-zA-Z0-9_\-\.]{16,})['\"]", "label": "Exposed Secret Literal", "severity": "CRITICAL"},
@@ -212,7 +211,7 @@ def fetch_remote_rules(timeout: float = 2.0) -> Tuple[bool, Dict[str, Any]]:
     """
     for url in OTA_FEED_URLS:
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "git-oops-ota-client/1.2.1"})
+            req = urllib.request.Request(url, headers={"User-Agent": "git-oops-ota-client/1.3.0"})
             with urllib.request.urlopen(req, timeout=timeout) as response:
                 if response.status != 200:
                     continue
@@ -253,7 +252,7 @@ def sync_security_rules_foreground(force: bool = False) -> Tuple[bool, str]:
 
     current_rules["malicious_packages"] = merged_pkgs
     current_rules["secret_patterns"] = list(curr_patterns.values())
-    current_rules["version"] = remote_rules.get("version", "1.2.1-ota")
+    current_rules["version"] = remote_rules.get("version", "1.3.0-ota")
     current_rules["last_updated"] = int(time.time())
 
     save_security_rules(current_rules)

@@ -10,21 +10,22 @@ import ast
 import math
 import json
 import stat
-import shutil
 import subprocess
 from pathlib import Path
 from typing import List, Dict, Any, Tuple, Optional
 
-from src.supply_chain import check_typosquatting
-from src.squeezer import redact_secrets
-from src.rules import load_security_rules, trigger_ota_update_background
-from src.watchdog import is_workstation_frozen
-from src.firewall import verify_human_affirmation
-from src.sentinel import (
+from git_oops.supply_chain import check_typosquatting
+from git_oops.rules import load_security_rules, trigger_ota_update_background
+from git_oops.watchdog import is_workstation_frozen
+from git_oops.firewall import verify_human_affirmation
+from git_oops.sentinel import (
     check_test_assertion_guard,
     check_nesting_and_complexity,
     check_zombie_files,
 )
+from git_oops.polyglot import check_polyglot_cheats_in_diff
+from git_oops.invariant import check_critical_invariant
+from git_oops.blackbox import record_step
 
 
 # Path definitions
@@ -38,11 +39,11 @@ MARKER_FILE = GIT_OOPS_HOME / ".hooks_installed"
 # ---------------------------------------------------------------------------
 
 PRE_COMMIT_SCRIPT_SH = """#!/bin/sh
-exec python -m src.cli --pre-commit
+exec python -m git_oops --pre-commit
 """
 
 PRE_PUSH_SCRIPT_SH = """#!/bin/sh
-exec python -m src.cli --pre-push
+exec python -m git_oops --pre-push
 """
 
 PRE_COMMIT_SCRIPT_BAT = """@echo off
@@ -106,7 +107,7 @@ def setup_global_hooks(force: bool = False) -> Tuple[bool, str]:
                 ["git", "config", "--global", "core.hooksPath", hooks_dir_str],
                 check=True, capture_output=True
             )
-            MARKER_FILE.write_text("v1.2.1", encoding="utf-8")
+            MARKER_FILE.write_text("v1.3.0", encoding="utf-8")
             return True, f"Global git hooks installed cleanly at {hooks_dir_str}"
         else:
             return False, f"Existing custom core.hooksPath detected: '{existing_path}'. Not overwriting without --force."
@@ -533,17 +534,32 @@ def _format_preflight_report(passed: bool, violations: List[Dict[str, Any]], sta
     return "\n".join(lines)
 
 
+def _check_emergency_bypass(action_name: str) -> bool:
+    """Checks GIT_OOPS_BYPASS=1 and logs an audit entry to the local Blackbox trail."""
+    if os.environ.get("GIT_OOPS_BYPASS") != "1":
+        return False
+    try:
+        record_step("operator", "emergency_bypass", action_name, "GIT_OOPS_BYPASS=1 invoked", "")
+    except Exception:
+        pass
+    return True
+
+
 def run_l3_preflight() -> Tuple[bool, List[Dict[str, Any]], str]:
     """
     Executes complete local L1-L8 CI/CD pre-flight checks on staged git changes:
-    - Emergency Freeze Gate (L8)
+    - Emergency Bypass & Freeze Gate (L8)
     - Zombie File & Scope Limiter (L4 / L6)
     - Secrets & High-Entropy Leak Check (L5)
-    - Test-Deletion Fraud Interceptor (L4)
+    - Test-Deletion Fraud & Polyglot Cheat Interceptor (L4)
+    - L6 Critical Invariant Guard (auth/payment/crypto/@oops:critical)
     - CodeQL AST Security CWE Rules & Complexity Limits (L2 / L4)
     - Supply-Chain & Typosquatting Audits (L5)
     Returns: (passed: bool, violations: list, formatted_report: str)
     """
+    if _check_emergency_bypass("pre-commit"):
+        return True, [], "⚠ [git-oops] GIT_OOPS_BYPASS=1 active — pre-commit bypassed and logged to Blackbox."
+
     frozen, freeze_reason = is_workstation_frozen()
     if frozen:
         v = [{
@@ -575,6 +591,9 @@ def run_l3_preflight() -> Tuple[bool, List[Dict[str, Any]], str]:
     violations.extend(scan_diff_for_secrets(diff_text))
     _, assertion_violations = check_test_assertion_guard(diff_text)
     violations.extend(assertion_violations)
+    violations.extend(check_polyglot_cheats_in_diff(diff_text))
+    _, invariant_violations = check_critical_invariant(staged_files, diff_text)
+    violations.extend(invariant_violations)
     violations.extend(_scan_staged_python_files(staged_files))
     violations.extend(_scan_staged_dependencies(staged_files))
     violations.extend(_run_custom_oops_scripts())
@@ -586,10 +605,13 @@ def run_l3_preflight() -> Tuple[bool, List[Dict[str, Any]], str]:
 def run_pre_push_check() -> Tuple[bool, str]:
     """
     Executes pre-push verification:
-    - Enforces Emergency Freeze Lock (L8)
+    - Enforces Emergency Bypass (L8) & Emergency Freeze Lock (L8)
     - Enforces Human Affirmation Gate for AI agents (L8)
     - Scans outgoing commits for secret leaks (L5)
     """
+    if _check_emergency_bypass("pre-push"):
+        return True, "⚠ [git-oops] GIT_OOPS_BYPASS=1 active — pre-push bypassed and logged to Blackbox."
+
     frozen, freeze_reason = is_workstation_frozen()
     if frozen:
         return False, f"🚨 [git-oops] Pre-push BLOCKED by Emergency Freeze: {freeze_reason}"
