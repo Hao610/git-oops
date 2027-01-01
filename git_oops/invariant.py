@@ -1,5 +1,5 @@
 """
-Git-Oops v1.3.1 — Pillar 2: L6 Critical Invariant Guard
+Git-Oops v1.3.2 — Pillar 2: L6 Critical Invariant Guard
 Prevents AI agents from silently weakening security-critical code paths.
 Monitors auth/, payment/, crypto/, permission/ directories and @oops:critical annotations.
 """

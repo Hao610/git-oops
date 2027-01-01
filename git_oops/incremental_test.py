@@ -1,5 +1,5 @@
 """
-Git-Oops v1.3.1 — Pillar 4: Smart Incremental Test Gate
+Git-Oops v1.3.2 — Pillar 4: Smart Incremental Test Gate
 Maps staged source files to matching test suites and runs them pre-commit.
 Blocks commits if targeted tests fail within the timeout.
 """
@@ -7,7 +7,6 @@ Blocks commits if targeted tests fail within the timeout.
 import os
 import re
 import subprocess
-from pathlib import Path
 from typing import List, Dict, Any, Tuple, Optional
 
 

@@ -1,13 +1,12 @@
 """
-Git-Oops v1.3.1 — Pillar 5: Project-Level Policy (.oops.toml)
+Git-Oops v1.3.2 — Pillar 5: Project-Level Policy (.oops.toml)
 Loads per-repository team governance thresholds from .oops.toml.
 Falls back to sensible defaults if not present.
 """
 
-import os
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 
 _DEFAULT_POLICY: Dict[str, Any] = {
@@ -119,7 +118,7 @@ def load_project_policy() -> Dict[str, Any]:
 def generate_default_oops_toml() -> str:
     """Generate a default .oops.toml template for new repositories."""
     return """\
-# .oops.toml — git-oops v1.3.1 Project-Level Policy
+# .oops.toml — git-oops v1.3.2 Project-Level Policy
 # Place this file at the repository root.
 
 [oops]

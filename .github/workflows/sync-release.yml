@@ -18,6 +18,7 @@ jobs:
           fetch-depth: 0
 
       - name: Dynamically Sync and Publish Current Latest Release
+        id: sync_tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -37,18 +38,21 @@ jobs:
           
           echo "Target Release Tag determined dynamically: $TARGET_TAG"
           
-          # Release tags are immutable: a version already pointing elsewhere
-          # must be resolved by publishing a new version, never force-moved.
+          # Release tags are immutable: if this version was already released on an earlier commit
+          # (e.g. Dependabot or docs merge on main without a version bump), skip cleanly.
           if git rev-parse -q --verify "refs/tags/$TARGET_TAG" >/dev/null; then
             TAG_SHA=$(git rev-list -n 1 "$TARGET_TAG")
             if [ "$TAG_SHA" != "$GITHUB_SHA" ]; then
-              echo "Refusing to move existing release tag $TARGET_TAG from $TAG_SHA to $GITHUB_SHA. Bump the version instead."
-              exit 1
+              echo "Tag $TARGET_TAG already exists at $TAG_SHA (current HEAD: $GITHUB_SHA). Skipping duplicate release; bump pyproject.toml to publish a new version."
+              echo "should_publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
             fi
           else
             git tag "$TARGET_TAG"
             git push origin "$TARGET_TAG"
           fi
+
+          echo "should_publish=true" >> "$GITHUB_OUTPUT"
 
           # Check if Release exists; preserve human notes if already present
           if gh release view "$TARGET_TAG" >/dev/null 2>&1; then
@@ -56,20 +60,23 @@ jobs:
             gh release edit "$TARGET_TAG" --draft=false
           else
             echo "Release $TARGET_TAG does not exist, creating dynamically with auto-generated changelog..."
-            gh release create "$TARGET_TAG" --title "⚡ git-oops $TARGET_TAG: Sovereign AI Governance Edition" --generate-notes --target "$GITHUB_SHA" --draft=false
+            gh release create "$TARGET_TAG" --title "⚡ git-oops $TARGET_TAG: The Final Edition" --generate-notes --target "$GITHUB_SHA" --draft=false
           fi
 
       - name: Set up Python for PyPI Packaging
+        if: steps.sync_tag.outputs.should_publish == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.11"
 
       - name: Build sdist and universal wheel
+        if: steps.sync_tag.outputs.should_publish == 'true'
         run: |
           python -m pip install --upgrade pip build
           python -m build
 
       - name: Attach Distribution Artifacts to GitHub Release
+        if: steps.sync_tag.outputs.should_publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -78,6 +85,7 @@ jobs:
           gh release upload "$TARGET_TAG" dist/* --clobber
 
       - name: Publish Official Package to PyPI via Trusted Publishing with Provenance
+        if: steps.sync_tag.outputs.should_publish == 'true'
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
         with:
           attestations: true

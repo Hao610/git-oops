@@ -1,11 +1,11 @@
 """
-Git-Oops v1.3.1 — Pillar 1: Polyglot L4 Anti-Slop Engine
+Git-Oops v1.3.2 — Pillar 1: Polyglot L4 Anti-Slop Engine
 Multi-language complexity, nesting, function-length, and cheat-bypass detection.
 Zero heavy external dependencies: pure deterministic lexer/brace-depth + branch counter.
 """
 
 import re
-from typing import List, Dict, Any, Tuple, Optional
+from typing import List, Dict, Any, Tuple
 
 # ---------------------------------------------------------------------------
 # Branch-counting keyword sets per language family
