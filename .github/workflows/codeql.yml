@@ -27,7 +27,7 @@ jobs:
       uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
     - name: Initialize CodeQL
-      uses: github/codeql-action/init@bf58c2ac1f8060aa73f1225f461c80391348076a
+      uses: github/codeql-action/init@6530cf330144226370f985059ecc05a27c93ec2c
       with:
         languages: ${{ matrix.language }}
         config-file: ./.github/codeql/codeql-config.yml
